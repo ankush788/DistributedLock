@@ -6,7 +6,6 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
-import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 @Configuration
@@ -34,7 +33,7 @@ public class RedisConfig {
      * 1. Script for direct lock acquisition.
      */
     @Bean
-    public RedisScript<Long> acquireLockScript() {
+    public DefaultRedisScript<Long> acquireLockScript() {
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         script.setLocation(new ClassPathResource("lua/acquire_lock.lua"));
         script.setResultType(Long.class);
@@ -45,7 +44,7 @@ public class RedisConfig {
      * 2. Script for putting waiting requests in FIFO queue.
      */
     @Bean
-    public RedisScript<Long> enqueueLockScript() {
+    public DefaultRedisScript<Long> enqueueLockScript() {
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         script.setLocation(new ClassPathResource("lua/enqueue_lock.lua"));
         script.setResultType(Long.class);
@@ -56,7 +55,7 @@ public class RedisConfig {
      * 3. Script for owner-verified lock release.
      */
     @Bean
-    public RedisScript<Long> releaseLockScript() {
+    public DefaultRedisScript<Long> releaseLockScript() {
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         script.setLocation(new ClassPathResource("lua/release_lock.lua"));
         script.setResultType(Long.class);
@@ -67,7 +66,7 @@ public class RedisConfig {
      * 4. Script for atomic lock/queue revocation.
      */
     @Bean
-    public RedisScript<Long> revokeLockScript() {
+    public DefaultRedisScript<Long> revokeLockScript() {
         DefaultRedisScript<Long> script = new DefaultRedisScript<>();
         script.setLocation(new ClassPathResource("lua/revoke_lock.lua"));
         script.setResultType(Long.class);
@@ -79,7 +78,7 @@ public class RedisConfig {
      * Returns the winning tokenId as a String.
      */
     @Bean
-    public RedisScript<String> queueLockAcquireScript() {
+    public DefaultRedisScript<String> queueLockAcquireScript() {
         DefaultRedisScript<String> script = new DefaultRedisScript<>();
         script.setLocation(new ClassPathResource("lua/queue_lock_acquire.lua"));
         script.setResultType(String.class);
