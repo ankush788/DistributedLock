@@ -79,6 +79,7 @@ public class RedisKeyExpirationListener implements MessageListener {
             log.warn("Redis TTL EXPIRED: Lock key '{}' expired naturally. Cleaning deadlock graph and triggering handover.", expiredKey);
 
             // Clean deadlock detector resources: release old holder from dependency graph
+            //we get it from here because it expire from itself and not updated by anyone so, hold lock owner id 
             String oldHolder = dependencyGraph.getLockHolder(lockName);
             if (oldHolder != null) {
                 log.info("Deadlock Graph Cleanup: Releasing expired lock holder '{}' for '{}'", oldHolder, lockName);
