@@ -100,4 +100,28 @@ public class LockManager {
     public boolean isLocked(String lockName) {
         return redisLockStore.isLocked(lockName);
     }
+
+    public long getLockTtlSeconds(String lockName) {
+        return redisLockStore.getLockTtlSeconds(lockName);
+    }
+
+    public long getWaiterTtlSeconds(String lockName, String clientId) {
+        return redisLockStore.getWaiterTtlSeconds(lockName, clientId);
+    }
+
+    public java.util.List<String> getQueue(String lockName) {
+        return redisLockStore.getQueue(lockName);
+    }
+
+    public void registerActiveStream(String lockName, String clientId) {
+        redisLockStore.registerActiveStream(lockName, clientId);
+    }
+
+    public void removeActiveStream(String clientId) {
+        redisLockStore.removeActiveStream(clientId);
+    }
+
+    public java.util.Map<String, String> getActiveStreams() {
+        return redisLockStore.getActiveStreams();
+    }
 }

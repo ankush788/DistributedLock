@@ -2,6 +2,9 @@ package com.DistributedLock.service;
 
 import com.DistributedLock.deadlock.DeadlockDetector;
 import com.DistributedLock.deadlock.LockDependencyGraph;
+import com.DistributedLock.dto.ActiveLocksResponseDto;
+import com.DistributedLock.dto.ActiveLocksResponseDto.ActiveLockHolder;
+import com.DistributedLock.dto.ActiveLocksResponseDto.ActiveStreamInfo;
 import com.DistributedLock.dto.LockResponseDto;
 import com.DistributedLock.dto.LockResponseDto.LockStatus;
 import com.DistributedLock.exception.LockException;
@@ -10,6 +13,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Core Distributed Lock Service coordinating:
@@ -221,5 +228,49 @@ public class LockService {
             log.warn("LockService: Revoke failed. Client '{}' not found for lock '{}'", clientId, lockName);
             return new LockResponseDto(lockName, clientId, LockStatus.FAILED, null, "Request not found: client neither holds lock nor waits in queue");
         }
+    }
+
+    // =========================================================================
+    // 4. ACTIVE LOCKS & STREAMS SNAPSHOT (REDIS-BACKED)
+    // =========================================================================
+
+    /**
+     * Returns all currently active lock holders, waiting/streaming clients,
+     * and the wait-for graph directly from Redis. Cleans stale metadata entries automatically.
+     */
+    public ActiveLocksResponseDto getActiveLocksSnapshot() {
+        List<ActiveLockHolder> holders = new ArrayList<>();
+        Map<String, String> rawHolders = dependencyGraph.getAllHolders();
+        for (Map.Entry<String, String> entry : rawHolders.entrySet()) {
+            String lockName = entry.getKey();
+            long ttl = lockManager.getLockTtlSeconds(lockName);
+            if (ttl == -2L) {
+                dependencyGraph.removeHolderEntry(lockName);
+                continue;
+            }
+            String liveHolder = lockManager.getLockHolder(lockName);
+            if (liveHolder == null) {
+                dependencyGraph.removeHolderEntry(lockName);
+                continue;
+            }
+            holders.add(new ActiveLockHolder(lockName, liveHolder, Math.max(0L, ttl)));
+        }
+
+        List<ActiveStreamInfo> activeStreams = new ArrayList<>();
+        Map<String, String> rawStreams = lockManager.getActiveStreams();
+        for (Map.Entry<String, String> entry : rawStreams.entrySet()) {
+            String clientId = entry.getKey();
+            String lockName = entry.getValue();
+            List<String> queue = lockManager.getQueue(lockName);
+            int idx = queue.indexOf(clientId);
+            if (idx < 0) {
+                lockManager.removeActiveStream(clientId);
+                continue;
+            }
+            long ttl = lockManager.getWaiterTtlSeconds(lockName, clientId);
+            activeStreams.add(new ActiveStreamInfo(lockName, clientId, idx + 1, Math.max(0L, ttl)));
+        }
+
+        return new ActiveLocksResponseDto(holders, activeStreams, dependencyGraph.getWaitGraph());
     }
 }

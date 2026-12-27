@@ -7,6 +7,10 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Low-level Redis data access layer executing single-purpose atomic Lua scripts.
@@ -39,6 +43,7 @@ public class RedisLockStore {
     public static final String LOCK_KEY_PREFIX = "lock:";
     public static final String QUEUE_KEY_PREFIX = "lock:queue:";
     public static final String WAITER_KEY_PREFIX = "lock:waiter:";
+    public static final String STREAMS_META_KEY = "lock:meta:streams";
 
     /**
      * 1. Direct acquire only: Tries to acquire lock if free and queue is empty.
@@ -198,6 +203,76 @@ public class RedisLockStore {
     public boolean isLocked(String lockName) {
         Boolean exists = redisTemplate.hasKey(formatLockKey(lockName));
         return Boolean.TRUE.equals(exists);
+    }
+
+    /**
+     * Returns remaining TTL in seconds for a lock key (-2 if missing, -1 if no expiry).
+     */
+    public long getLockTtlSeconds(String lockName) {
+        Long ttl = redisTemplate.getExpire(formatLockKey(lockName), TimeUnit.SECONDS);
+        return ttl != null ? ttl : -2L;
+    }
+
+    /**
+     * Returns remaining TTL in seconds for a waiter alarm key.
+     */
+    public long getWaiterTtlSeconds(String lockName, String clientId) {
+        Long ttl = redisTemplate.getExpire(formatWaiterKey(lockName, clientId), TimeUnit.SECONDS);
+        return ttl != null ? ttl : -2L;
+    }
+
+    /**
+     * Returns the current FIFO queue list for a lock resource.
+     */
+    public List<String> getQueue(String lockName) {
+        try {
+            List<String> queue = redisTemplate.opsForList().range(formatQueueKey(lockName), 0, -1);
+            return queue != null ? queue : Collections.emptyList();
+        } catch (Exception ex) {
+            log.warn("RedisLockStore: Could not read queue for '{}': {}", lockName, ex.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    /**
+     * Mirrors active SSE waiter metadata (clientId -> lockName) in Redis Hash.
+     */
+    public void registerActiveStream(String lockName, String clientId) {
+        try {
+            redisTemplate.opsForHash().put(STREAMS_META_KEY, clientId, lockName);
+        } catch (Exception ex) {
+            log.warn("RedisLockStore: Could not register stream metadata for '{}:{}': {}", lockName, clientId, ex.getMessage());
+        }
+    }
+
+    /**
+     * Removes SSE waiter metadata from Redis Hash.
+     */
+    public void removeActiveStream(String clientId) {
+        try {
+            redisTemplate.opsForHash().delete(STREAMS_META_KEY, clientId);
+        } catch (Exception ex) {
+            log.warn("RedisLockStore: Could not remove stream metadata for '{}': {}", clientId, ex.getMessage());
+        }
+    }
+
+    /**
+     * Returns all active stream metadata entries (clientId -> lockName) stored in Redis.
+     */
+    public Map<String, String> getActiveStreams() {
+        try {
+            Map<Object, Object> raw = redisTemplate.opsForHash().entries(STREAMS_META_KEY);
+            Map<String, String> result = new LinkedHashMap<>();
+            raw.forEach((k, v) -> {
+                if (k != null && v != null) {
+                    result.put(k.toString(), v.toString());
+                }
+            });
+            return result;
+        } catch (Exception ex) {
+            log.warn("RedisLockStore: Could not read active streams from Redis: {}", ex.getMessage());
+            return Collections.emptyMap();
+        }
     }
 
     public String formatLockKey(String lockName) {

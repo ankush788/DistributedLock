@@ -65,7 +65,7 @@ public class LockUtils {
             // Update dependency graph with new owner
             dependencyGraph.recordAcquired(lockName, winningClientId);
 
-            SseEmitter waitingEmitter = activeEmitters.remove(winningClientId);
+            SseEmitter waitingEmitter = removeEmitter(winningClientId);
             if (waitingEmitter != null) {
                 completeWithEvent(waitingEmitter, new LockResponseDto(
                         lockName,
@@ -97,7 +97,7 @@ public class LockUtils {
         dependencyGraph.removeClient(clientId);
 
         // 2. Remove and notify waiting SSE stream
-        SseEmitter emitter = activeEmitters.remove(clientId);
+        SseEmitter emitter = removeEmitter(clientId);
         if (emitter != null) {
             completeWithEvent(emitter, new LockResponseDto(
                     lockName,
@@ -118,6 +118,7 @@ public class LockUtils {
 
     public void registerWaitingEmitter(String lockName, String clientId, SseEmitter emitter, int enqueueResult) {
         activeEmitters.put(clientId, emitter);
+        lockManager.registerActiveStream(lockName, clientId);
 
         // Send initial QUEUED event
         sendSseEvent(emitter, new LockResponseDto(
@@ -133,18 +134,18 @@ public class LockUtils {
         // Safety on timeout: revokes internally
         emitter.onTimeout(() -> {
             log.warn("LockUtils: SSE timeout for '{}' [client={}]. Revoking internally.", lockName, clientId);
-            activeEmitters.remove(clientId);
+            removeEmitter(clientId);
             lockService.revokeLock(lockName, clientId);
         });
 
         // Safety on disconnect/error: revokes internally
         emitter.onError((ex) -> {
             log.warn("LockUtils: SSE disconnect/error for '{}' [client={}]. Revoking internally.", lockName, clientId);
-            activeEmitters.remove(clientId);
+            removeEmitter(clientId);
             lockService.revokeLock(lockName, clientId);
         });
 
-        emitter.onCompletion(() -> activeEmitters.remove(clientId));
+        emitter.onCompletion(() -> removeEmitter(clientId));
     }
 
     public void cleanPendingQueueEntry(String lockName, String clientId) {
@@ -179,6 +180,7 @@ public class LockUtils {
     }
 
     public SseEmitter removeEmitter(String clientId) {
+        lockManager.removeActiveStream(clientId);
         return activeEmitters.remove(clientId);
     }
 

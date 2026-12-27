@@ -1,5 +1,6 @@
 package com.DistributedLock.controller;
 
+import com.DistributedLock.dto.ActiveLocksResponseDto;
 import com.DistributedLock.dto.LockReleaseDto;
 import com.DistributedLock.dto.LockRequestDto;
 import com.DistributedLock.dto.LockResponseDto;
@@ -62,5 +63,11 @@ public class LockController {
                 : HttpStatus.OK;
 
         return ResponseEntity.status(httpStatus).body(response);
+    }
+
+    @GetMapping("/active")
+    @Operation(summary = "Get all active locks and streams", description = "Returns active lock holders, waiting/streaming FIFO entries, and the wait-for graph from Redis.")
+    public ResponseEntity<ActiveLocksResponseDto> getActiveLocks() {
+        return ResponseEntity.ok(lockService.getActiveLocksSnapshot());
     }
 }
