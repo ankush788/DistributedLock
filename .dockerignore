@@ -1,0 +1,12 @@
+target/
+.git/
+.gitignore
+.mvn/
+.idea/
+.vscode/
+.settings/
+*.log
+log.txt
+*.md
+docker-compose.yml
+benchmark/
